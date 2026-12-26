@@ -10,6 +10,7 @@ import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
+import androidx.car.app.notification.CarAppExtender
 import androidx.core.app.NotificationCompat
 import java.time.LocalDate
 import java.time.ZoneId
@@ -160,8 +161,17 @@ class AdhanPlaybackService : android.app.Service() {
         val notification = NotificationCompat.Builder(this, channel)
             .setSmallIcon(R.drawable.ic_schedule).setContentTitle("Waktu sholat")
             .setContentText("Memutar audio adzan")
+            // Android Auto otherwise presents this foreground-service notification as a large
+            // tappable alert. Keep it out of the driving surface; any tap/close stops the adhan.
+            .setContentIntent(stopIntent)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Tutup adzan", stopIntent)
-            .setOnlyAlertOnce(true).setOngoing(true).build()
+            .setOnlyAlertOnce(true).setOngoing(true)
+            .extend(CarAppExtender.Builder()
+                .setImportance(android.app.NotificationManager.IMPORTANCE_MIN)
+                .setContentIntent(stopIntent)
+                .setDeleteIntent(stopIntent)
+                .build())
+            .build()
         startForeground(4103, notification)
     }
 
