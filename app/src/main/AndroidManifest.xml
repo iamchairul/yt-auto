@@ -46,6 +46,7 @@
         </activity>
 
         <activity android:name=".SettingsActivity" />
+        <activity android:name=".PrayerSettingsActivity" android:exported="false" />
 
         <!-- Offline downloads: see and delete them on the phone. -->
         <activity android:name=".DownloadsActivity" />
