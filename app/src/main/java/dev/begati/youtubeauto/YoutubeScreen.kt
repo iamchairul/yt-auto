@@ -613,6 +613,8 @@ class YoutubeScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
 
     override fun onSurfaceAvailable(container: SurfaceContainer) {
         val surface = container.surface ?: return
+        // Ignore transient zero-sized callbacks while Coolwalk is rearranging panes.
+        if (container.width <= 0 || container.height <= 0 || container.dpi <= 0) return
         val size = listOf(container.width, container.height, container.dpi)
         // Same size: reattach to the live display, page and playback untouched.
         // Different size: Presentation dismisses itself on metric changes, so rebuild (reloads pageUrl).
@@ -847,13 +849,43 @@ class YoutubeScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
             SystemClock.uptimeMillis() - stripsAt < STRIPS_MS)
         val silent = !bottomBar(h, widest) && !areaMoved
         js(stripsJs(if (silent) stripsOnSilent(collapsed, pin) else stripsOn(redesign(w, h, widest), !onRedesign, stripsUp(byArea, pin, areaEverUp, pageBounds(w, h) == noCardBounds(w, h)))))
-        val (l, t, r, b) = pageBounds(w, h)
+        val (rawL, rawT, rawR, rawB) = pageBounds(w, h)
+        // Coolwalk can resize the navigation pane independently of the car display.
+        // Clamp stale/transient host insets to the current Surface dimensions.
+        val l = rawL.coerceIn(0, w)
+        val t = rawT.coerceIn(0, h)
+        val r = rawR.coerceIn(l, w)
+        val b = rawB.coerceIn(t, h)
+        val width = (r - l).coerceAtLeast(1)
+        val height = (b - t).coerceAtLeast(1)
+
         for (i in 0 until frame.childCount) {
-            frame.getChildAt(i).layoutParams = FrameLayout.LayoutParams(r - l, b - t).apply {
-                leftMargin = l
-                topMargin = t
+            val child = frame.getChildAt(i)
+            val current = child.layoutParams as? FrameLayout.LayoutParams
+            if (current == null || current.width != width || current.height != height ||
+                current.leftMargin != l || current.topMargin != t
+            ) {
+                child.layoutParams = FrameLayout.LayoutParams(width, height).apply {
+                    leftMargin = l
+                    topMargin = t
+                }
             }
         }
+
+        // Recalculate the WebView's responsive page controls after pane-size changes.
+        webView?.let { wv ->
+            wv.requestLayout()
+            wv.post {
+                if (webView === wv && wv.isAttachedToWindow) {
+                    wv.evaluateJavascript(
+                        "window.dispatchEvent(new Event('resize'));" +
+                            "if (window.visualViewport) window.visualViewport.dispatchEvent(new Event('resize'));",
+                        null
+                    )
+                }
+            }
+        }
+        frame.requestLayout()
     }
 
     // The page's bounds now (see webViewBounds), with the thresholds of Android Auto's redesign when it is on.
