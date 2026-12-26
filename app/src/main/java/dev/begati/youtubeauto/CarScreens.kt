@@ -161,6 +161,9 @@ private class TrackScreen(ctx: CarContext, private val tracks: List<String>, pri
 class HomeMenuScreen(ctx: CarContext, private val onPick: (String) -> Unit) : Screen(ctx) {
     override fun onGetTemplate(): ListTemplate {
         val list = ItemList.Builder()
+        list.addItem(Row.Builder().setTitle("Jadwal Sholat")
+            .setImage(CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_schedule)).setTint(CarColor.DEFAULT).build())
+            .setBrowsable(true).setOnClickListener { screenManager.push(PrayerScreen(carContext)) }.build())
         GO_TO_MENU.forEach { (url, title, icon) ->
             list.addItem(
                 Row.Builder().setTitle(carContext.getString(title))

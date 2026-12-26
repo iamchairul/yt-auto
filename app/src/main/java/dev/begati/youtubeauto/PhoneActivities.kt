@@ -158,6 +158,12 @@ class SettingsActivity : Activity() {
                     }
                 }
             }
+            android.preference.PreferenceCategory(ctx).also { screen.addPreference(it) }.addPreference(android.preference.Preference(ctx).apply {
+                setTitle("Jadwal Sholat dan Adzan")
+                setSummary("Lokasi GPS, metode perhitungan, dan audio adzan")
+                icon = ctx.getDrawable(R.drawable.ic_schedule)!!.mutate().apply { setTintList(tint) }
+                intent = Intent(ctx, PrayerSettingsActivity::class.java)
+            })
             // Tip jar: last row, opens Ko-fi in the browser (its Tip button leads to the form). Its own untitled group, so it doesn't read as an "In the car" setting.
             android.preference.PreferenceCategory(ctx).also { screen.addPreference(it) }.addPreference(android.preference.Preference(ctx).apply {
                 setTitle(R.string.tip_title)
