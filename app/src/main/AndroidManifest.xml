@@ -8,6 +8,9 @@
     <!-- GPS speed, for the audio-only cover while the car moves. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- Install warning (spec install-check): the notification when the car connects, and seeing KingInstaller. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Offline downloads (spec offline-download): the foreground service that downloads the queue. -->
@@ -104,6 +107,20 @@
             android:foregroundServiceType="dataSync" />
 
         <!-- Reads the Waze / Google Maps turn instruction for the car screen (setting "On-screen navigation"). -->
+        <!-- Scheduled prayer reminder; coordinates and adhan audio are configured on the phone. -->
+        <receiver android:name=".PrayerAlarmReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="dev.begati.youtubeauto.PRAYER_ALARM" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+        <service
+            android:name=".AdhanPlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
         <service
             android:name=".NavListener"
             android:exported="true"
