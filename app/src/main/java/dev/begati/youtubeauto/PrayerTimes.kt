@@ -141,6 +141,7 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
 }
 
 class AdhanPlaybackService : android.app.Service() {
+    private companion object { const val ACTION_STOP_ADHAN = "dev.begati.youtubeauto.STOP_ADHAN" }
     private var player: MediaPlayer? = null
     private var audioManager: android.media.AudioManager? = null
     private var focusRequest: android.media.AudioFocusRequest? = null
@@ -152,27 +153,43 @@ class AdhanPlaybackService : android.app.Service() {
         val channel = "prayer_adhan"
         val nm = getSystemService(android.app.NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(android.app.NotificationChannel(channel, "Adzan", android.app.NotificationManager.IMPORTANCE_LOW))
+        val stopIntent = PendingIntent.getService(
+            this, 4104, Intent(this, AdhanPlaybackService::class.java).setAction(ACTION_STOP_ADHAN),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val notification = NotificationCompat.Builder(this, channel)
             .setSmallIcon(R.drawable.ic_schedule).setContentTitle("Waktu sholat")
-            .setContentText("Memutar audio adzan").setOngoing(true).build()
+            .setContentText("Memutar audio adzan")
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Tutup adzan", stopIntent)
+            .setOnlyAlertOnce(true).setOngoing(true).build()
         startForeground(4103, notification)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP_ADHAN) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         val uri = intent?.getStringExtra("testUri")?.let(Uri::parse)
             ?: prefs(this).getString("adhanUri", null)?.let(Uri::parse)
         if (uri == null) { stopSelf(startId); return START_NOT_STICKY }
         runCatching {
             audioManager = getSystemService(android.media.AudioManager::class.java)
-            focusRequest = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-                .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-                .setOnAudioFocusChangeListener { change -> if (change <= 0) player?.pause() }
+            // The adhan should play over YouTube in Android Auto. Ask the media session to duck
+            // temporarily instead of requesting exclusive focus, which can interrupt playback.
+            val adhanAttributes = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build()
+            focusRequest = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                .setAudioAttributes(adhanAttributes)
+                .setOnAudioFocusChangeListener { change -> if (change == android.media.AudioManager.AUDIOFOCUS_LOSS) player?.pause() }
                 .build()
             if (audioManager?.requestAudioFocus(focusRequest!!) != android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
                 throw IllegalStateException("Audio focus unavailable")
             player?.release()
             player = MediaPlayer().apply {
-                setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                setAudioAttributes(adhanAttributes)
                 setDataSource(this@AdhanPlaybackService, uri)
                 setOnCompletionListener { stopSelf() }
                 setOnErrorListener { _, _, _ -> stopSelf(); true }
