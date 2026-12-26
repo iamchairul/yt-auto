@@ -142,7 +142,10 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
 }
 
 class AdhanPlaybackService : android.app.Service() {
-    private companion object { const val ACTION_STOP_ADHAN = "dev.begati.youtubeauto.STOP_ADHAN" }
+    private companion object {
+        const val ACTION_STOP_ADHAN = "dev.begati.youtubeauto.STOP_ADHAN"
+        const val TAG = "AdhanPlaybackService"
+    }
     private var player: MediaPlayer? = null
     private var audioManager: android.media.AudioManager? = null
     private var focusRequest: android.media.AudioFocusRequest? = null
@@ -185,10 +188,10 @@ class AdhanPlaybackService : android.app.Service() {
         if (uri == null) { stopSelf(startId); return START_NOT_STICKY }
         runCatching {
             audioManager = getSystemService(android.media.AudioManager::class.java)
-            // The adhan should play over YouTube in Android Auto. Ask the media session to duck
-            // temporarily instead of requesting exclusive focus, which can interrupt playback.
+            // The adhan should play over YouTube in Android Auto. Use media routing while asking
+            // other media to duck temporarily instead of requesting exclusive focus.
             val adhanAttributes = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                .setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                 .build()
             focusRequest = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
@@ -202,11 +205,20 @@ class AdhanPlaybackService : android.app.Service() {
                 setAudioAttributes(adhanAttributes)
                 setDataSource(this@AdhanPlaybackService, uri)
                 setOnCompletionListener { stopSelf() }
-                setOnErrorListener { _, _, _ -> stopSelf(); true }
+                setOnErrorListener { _, what, extra ->
+                    android.util.Log.e(TAG, "Audio adzan gagal saat diputar (what=$what, extra=$extra)")
+                    android.widget.Toast.makeText(applicationContext, "Audio adzan gagal diputar.", android.widget.Toast.LENGTH_LONG).show()
+                    stopSelf()
+                    true
+                }
                 setOnPreparedListener { it.start() }
                 prepareAsync()
             }
-        }.onFailure { stopSelf(startId) }
+        }.onFailure { error ->
+            android.util.Log.e(TAG, "Audio adzan gagal disiapkan", error)
+            android.widget.Toast.makeText(applicationContext, "Audio adzan gagal: ${error.localizedMessage ?: "file tidak dapat dibuka"}", android.widget.Toast.LENGTH_LONG).show()
+            stopSelf(startId)
+        }
         return START_NOT_STICKY
     }
 
