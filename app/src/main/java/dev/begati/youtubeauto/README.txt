@@ -9,7 +9,6 @@ YoutubeScreen.kt -> app/src/main/java/dev/begati/youtubeauto/YoutubeScreen.kt
 PrayerTimes.kt -> app/src/main/java/dev/begati/youtubeauto/PrayerTimes.kt (new)
 PrayerSettingsActivity.kt -> app/src/main/java/dev/begati/youtubeauto/PrayerSettingsActivity.kt (new)
 PrayerScreen.kt -> app/src/main/java/dev/begati/youtubeauto/PrayerScreen.kt (new)
-PrayerWidget.kt -> app/src/main/java/dev/begati/youtubeauto/PrayerWidget.kt (new)
 
 Features:
 - A small next-prayer chip on the Android Auto surface, top-right; tap it to open the prayer schedule.

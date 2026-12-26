@@ -178,7 +178,6 @@ class YoutubeScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
     }
     // Next turn of Waze / Maps (see NavListener and NavCard), top start corner over everything.
     private var nav: NavCard? = null
-    private var prayerWidget: PrayerWidget? = null
     private val navChanged = { showNav() }
     // Options changed on the phone while the car screen is up: apply them at once. Held here, prefs keep it weakly.
     // Only the keys nothing in the car writes back: quality and speed are also saved by the page itself.
@@ -752,8 +751,6 @@ class YoutubeScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
             frame.addView(AudioCover(context).also { cover = it }.view)
             frame.addView(NavCard(context).also { nav = it }.view) // over the audio cover too: driving is when it matters
             frame.addView(EndPanel(context).also { end = it }.view) // over the audio cover too: same dead end under it
-            frame.addView(PrayerWidget(context) { screenManager.push(PrayerScreen(carContext)) }.also { prayerWidget = it },
-                FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP or android.view.Gravity.END))
             onNavChanged = navChanged
             prefs(carContext).registerOnSharedPreferenceChangeListener(navPref)
             showNav()
@@ -780,8 +777,6 @@ class YoutubeScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
         webView = null
         root = null
         cover = null
-        prayerWidget?.release()
-        prayerWidget = null
         skip?.release()
         ui.removeCallbacks(wheelTick)
         ui.removeCallbacks(endDrag)
