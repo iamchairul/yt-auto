@@ -114,7 +114,9 @@ internal object PrayerAlarm {
     const val ACTION = "dev.begati.youtubeauto.PRAYER_ALARM"
     fun schedule(ctx: Context) {
         val am = ctx.getSystemService(AlarmManager::class.java)
-        val pi = PendingIntent.getBroadcast(ctx, 4102, Intent(ctx, PrayerAlarmReceiver::class.java).setAction(ACTION), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val alarmIntent = Intent(ctx, PrayerAlarmReceiver::class.java).setAction(ACTION)
+        val pi = PendingIntent.getBroadcast(ctx, 4102, alarmIntent, flags)
         val coords = prayerCoordinates(ctx)
         if (coords == null || !prefs(ctx).getBoolean("adhanEnabled", false)) {
             am.cancel(pi)
@@ -123,8 +125,11 @@ internal object PrayerAlarm {
         }
         val next = PrayerCalculator.next(coords.first, coords.second, prefs(ctx).getString("prayerMethod", "kemenag") ?: "kemenag")
         if (next == null) { am.cancel(pi); return }
-        if (Build.VERSION.SDK_INT >= 31 && am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.millis, pi)
-        else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.millis, pi)
+        val scheduledIntent = Intent(ctx, PrayerAlarmReceiver::class.java).setAction(ACTION)
+            .putExtra("prayerName", next.name).putExtra("prayerTime", next.millis)
+        val scheduledPi = PendingIntent.getBroadcast(ctx, 4102, scheduledIntent, flags)
+        if (Build.VERSION.SDK_INT >= 31 && am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.millis, scheduledPi)
+        else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.millis, scheduledPi)
     }
 }
 
@@ -136,6 +141,8 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         }
         if (intent?.action != PrayerAlarm.ACTION) return
         val service = Intent(context, AdhanPlaybackService::class.java)
+            .putExtra("prayerName", intent.getStringExtra("prayerName") ?: "Waktu sholat")
+            .putExtra("prayerTime", intent.getLongExtra("prayerTime", System.currentTimeMillis()))
         if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(service) else context.startService(service)
         PrayerAlarm.schedule(context)
     }
@@ -152,30 +159,32 @@ class AdhanPlaybackService : android.app.Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    override fun onCreate() {
-        super.onCreate()
-        val channel = "prayer_adhan"
+    private fun foregroundNotification(prayerName: String, prayerTime: Long, stopIntent: PendingIntent): android.app.Notification {
+        val channel = "prayer_adhan_popup_v2"
         val nm = getSystemService(android.app.NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(android.app.NotificationChannel(channel, "Adzan", android.app.NotificationManager.IMPORTANCE_LOW))
-        val stopIntent = PendingIntent.getService(
-            this, 4104, Intent(this, AdhanPlaybackService::class.java).setAction(ACTION_STOP_ADHAN),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val notification = NotificationCompat.Builder(this, channel)
-            .setSmallIcon(R.drawable.ic_schedule).setContentTitle("Waktu sholat")
-            .setContentText("Memutar audio adzan")
-            // Android Auto otherwise presents this foreground-service notification as a large
-            // tappable alert. Keep it out of the driving surface; any tap/close stops the adhan.
+        if (Build.VERSION.SDK_INT >= 26) {
+            nm.createNotificationChannel(android.app.NotificationChannel(channel, "Waktu sholat", android.app.NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Pemberitahuan saat audio adzan diputar"
+                setSound(null, null)
+                enableVibration(false)
+            })
+        }
+        val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(prayerTime))
+        return NotificationCompat.Builder(this, channel)
+            .setSmallIcon(R.drawable.ic_schedule).setContentTitle("Waktu sholat: $prayerName")
+            .setContentText("Adzan sedang diputar · $time")
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(stopIntent)
+            .setDeleteIntent(stopIntent)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Tutup adzan", stopIntent)
             .setOnlyAlertOnce(true).setOngoing(true)
             .extend(CarAppExtender.Builder()
-                .setImportance(android.app.NotificationManager.IMPORTANCE_MIN)
+                .setImportance(android.app.NotificationManager.IMPORTANCE_HIGH)
                 .setContentIntent(stopIntent)
                 .setDeleteIntent(stopIntent)
                 .build())
             .build()
-        startForeground(4103, notification)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -183,6 +192,14 @@ class AdhanPlaybackService : android.app.Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        val stopIntent = PendingIntent.getService(
+            this, 4104, Intent(this, AdhanPlaybackService::class.java).setAction(ACTION_STOP_ADHAN),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val testUri = intent?.getStringExtra("testUri")
+        val prayerName = intent?.getStringExtra("prayerName") ?: if (testUri != null) "Uji audio adzan" else "Waktu sholat"
+        val prayerTime = intent?.getLongExtra("prayerTime", System.currentTimeMillis()) ?: System.currentTimeMillis()
+        startForeground(4103, foregroundNotification(prayerName, prayerTime, stopIntent))
         val uri = intent?.getStringExtra("testUri")?.let(Uri::parse)
             ?: prefs(this).getString("adhanUri", null)?.let(Uri::parse)
         if (uri == null) { stopSelf(startId); return START_NOT_STICKY }
