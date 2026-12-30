@@ -128,7 +128,7 @@ class PrayerSettingsActivity : Activity() {
         if (requestCode == PICK_AUDIO && resultCode == RESULT_OK) {
             val uri = data?.data ?: return
             val readGrant = data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION
-            if (readGrant != 0) runCatching { contentResolver.takePersistableUriPermission(uri, readGrant) }
+            if (readGrant != 0) runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             selectedUri = uri
             adhanLabel.text = adhanSummary()
         }
