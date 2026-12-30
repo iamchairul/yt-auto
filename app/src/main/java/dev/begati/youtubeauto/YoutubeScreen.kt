@@ -761,6 +761,12 @@ class YoutubeScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
                     65f
                 )
             )
+val ytPrefs = context.getSharedPreferences("yt_auto_share", android.content.Context.MODE_PRIVATE)
+val pendingYtUrl = ytPrefs.getString("pending_yt_url", null)
+if (!pendingYtUrl.isNullOrBlank()) {
+    wv.loadUrl(pendingYtUrl)
+    ytPrefs.edit().remove("pending_yt_url").apply()
+}
 
             // Garis pemisah tipis di antara YouTube & Maps (opsional, 2px)
             val divider = View(context).apply {
@@ -801,7 +807,15 @@ class YoutubeScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
                         callback.invoke(origin, true, false)
                     }
                 }
-                loadUrl("https://www.google.com/maps")
+                val prefs = context.getSharedPreferences("yt_auto_share", android.content.Context.MODE_PRIVATE)
+val pendingMapsUrl = prefs.getString("pending_maps_url", null)
+if (!pendingMapsUrl.isNullOrBlank()) {
+    loadUrl(pendingMapsUrl)
+    prefs.edit().remove("pending_maps_url").apply()
+} else {
+    loadUrl("https://www.google.com/maps/@-6.0023,106.0111,13z")
+}
+
             }
             mapsWebView = mv
             split.addView(
