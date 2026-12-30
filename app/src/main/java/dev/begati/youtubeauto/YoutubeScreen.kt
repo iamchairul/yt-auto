@@ -780,7 +780,19 @@ class YoutubeScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
                 settings.domStorageEnabled = true
                 settings.setGeolocationEnabled(true)
                 settings.userAgentString = settings.userAgentString.replace("; wv", "")
-                webViewClient = android.webkit.WebViewClient()
+                webViewClient = object : android.webkit.WebViewClient() {
+    override fun shouldOverrideUrlLoading(
+        view: WebView,
+        request: WebResourceRequest
+    ): Boolean {
+        val url = request.url.toString()
+        // Blokir redirect intent:// ke aplikasi Google Maps asli
+        if (url.startsWith("intent://") || url.startsWith("geo:") || url.startsWith("google.navigation:")) {
+            return true
+        }
+        return false
+    }
+}
                 webChromeClient = object : WebChromeClient() {
                     override fun onGeolocationPermissionsShowPrompt(
                         origin: String,
