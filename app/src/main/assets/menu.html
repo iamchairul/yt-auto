@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>YT Auto Menu</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    body {
+      background: #0f0f0f;
+      color: #ffffff;
+      font-family: system-ui, -apple-system, sans-serif;
+      padding: 20px;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      width: 100%;
+      max-width: 560px;
+    }
+    .card {
+      background: #1c1c1e;
+      border: 1px solid #2c2c2e;
+      border-radius: 18px;
+      padding: 24px 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-decoration: none;
+      color: #ffffff;
+      gap: 12px;
+      transition: transform 0.1s, background 0.1s;
+    }
+    .card:active {
+      transform: scale(0.95);
+      background: #2c2c2e;
+    }
+    .icon {
+      width: 56px;
+      height: 56px;
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 28px;
+      font-weight: bold;
+    }
+    .label {
+      font-size: 15px;
+      font-weight: 600;
+      text-align: center;
+    }
+    .yt { background: #ff0000; }
+    .ggl { background: #4285f4; }
+    .sholat { background: #10b981; }
+  </style>
+</head>
+<body>
+  <div class="grid">
+    <a class="card" href="https://m.youtube.com">
+      <div class="icon yt">▶</div>
+      <div class="label">YouTube</div>
+    </a>
+    <a class="card" href="https://www.google.com">
+      <div class="icon ggl">G</div>
+      <div class="label">Google</div>
+    </a>
+    <a class="card" href="https://jadwalsholat.org">
+      <div class="icon sholat">🕌</div>
+      <div class="label">Waktu Sholat</div>
+    </a>
+  </div>
+</body>
+</html>
