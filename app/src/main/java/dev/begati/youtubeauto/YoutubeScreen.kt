@@ -50,8 +50,6 @@ class YoutubeScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
     private var displaySize: List<Int>? = null
     private var presentation: Presentation? = null
     private var webView: WebView? = null
-    private var mapsWebView: WebView? = null
-    private var splitContainer: android.widget.LinearLayout? = null
     private var root: FrameLayout? = null
     // Host's visible area as left, top, right, bottom (see webViewBounds).
     private var area: List<Int>? = null
@@ -613,11 +611,9 @@ class YoutubeScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
         .build()
     }
 
-    override fun onSurfaceAvailable(container: SurfaceContainer) {
+            override fun onSurfaceAvailable(container: SurfaceContainer) {
         val surface = container.surface ?: return
         val size = listOf(container.width, container.height, container.dpi)
-        // Same size: reattach to the live display, page and playback untouched.
-        // Different size: Presentation dismisses itself on metric changes, so rebuild (reloads pageUrl).
         if (display != null && size == displaySize) {
             display?.surface = surface
             return
@@ -627,8 +623,6 @@ class YoutubeScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
         val vd = dm.createVirtualDisplay("youtube", container.width, container.height, container.dpi, surface, 0)
         display = vd
         displaySize = size
-        // Explicit dark theme without an action bar (AppTheme has one, a black band over the page): the WebView asks
-        // YouTube for dark mode whatever the phone or the car day/night mode is.
         presentation = Presentation(carContext, vd.display, android.R.style.Theme_DeviceDefault_NoActionBar).apply {
             val frame = FrameLayout(context)
             val offline = offlineView(context, car = true)
@@ -636,7 +630,6 @@ class YoutubeScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 settings.mediaPlaybackRequiresUserGesture = false
-                // Bigger text and tap targets for a touchscreen at arm's length.
                 settings.textZoom = choice(carContext, TEXT_ZOOM).toInt()
                 addJavascriptInterface(object {
                     @JavascriptInterface
@@ -676,14 +669,12 @@ class YoutubeScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
                 webViewClient = object : OfflineRetry(carContext, offline) {
                     override fun onLoaded(view: WebView) {
                         view.evaluateJavascript(PAGE_JS, null)
-                        fitToArea() // tells the new page where the strips are
+                        fitToArea()
                     }
 
-                    // A download's page and file, answered from the device (see OfflinePage.kt); everything else goes on.
                     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                         val url = request.url.toString()
                         if (!url.startsWith("https://m.youtube.com/")) return null
-                        // The WebView asks for the site's icon too: a download's page asks the network nothing (DL-22).
                         if (url == "https://m.youtube.com/favicon.ico" && isOfflineUrl(pageUrl))
                             return WebResourceResponse("image/x-icon", null, 404, "Not Found", emptyMap(), ByteArray(0).inputStream())
                         val range = request.requestHeaders.entries.firstOrNull { it.key.equals("Range", true) }?.value
@@ -693,7 +684,6 @@ class YoutubeScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
                         return WebResourceResponse(r.mime, "utf-8", r.status, REASONS.getValue(r.status), r.headers, r.body)
                     }
 
-                    // The car has no keyboard for Google's sign-in form: keep the page, point to the phone.
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                         if (!request.isForMainFrame || !isCarSignIn(request.url.toString())) return false
                         if (screenManager.top !is SignInScreen) screenManager.push(SignInScreen(carContext))
@@ -703,27 +693,25 @@ class YoutubeScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
                     override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
                         url ?: return
                         pageUrl = url
-                        // Another video: the last one's previous/next no longer apply until the page reports this one's.
                         if (videoIdFromUrl(url) != neighborsOf) {
                             neighborsOf = videoIdFromUrl(url)
                             setNeighbors(false, false)
                         }
                         if (playToggleShown(url, playing) != toggleShown || stripStale(url, stripWatch, stripList)) invalidate()
-                        // Off a video the whole set comes back; on another one the wait to collapse starts over.
                         if (videoIdFromUrl(url) == null) expand()
                         armCollapse()
                         dropVideoIfGone()
                     }
                 }
-                client = webViewClient as OfflineRetry // the object above
+                client = webViewClient as OfflineRetry
                 webChromeClient = object : WebChromeClient() {
                     private var custom: View? = null
 
                     override fun onShowCustomView(view: View, callback: CustomViewCallback) {
                         custom = view
                         exitFullscreen = callback
-                        frame.addView(view, 1) // over the page, under the offline screen and the audio cover
-                        fitToArea() // the native fullscreen video also stops at a media card
+                        frame.addView(view, 1)
+                        fitToArea()
                     }
 
                     override fun onHideCustomView() {
@@ -732,112 +720,36 @@ class YoutubeScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
                         exitFullscreen = null
                     }
                 }
-                // Ads are stripped from the player responses before the page reads them (assets/page_start.js); a
-                // WebView without document-start scripts keeps only the skip in PAGE_JS.
                 if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
                     val start = carContext.assets.open("page_start.js").bufferedReader().use { it.readText() }
                     WebViewCompat.addDocumentStartJavaScript(this, start, setOf("https://m.youtube.com"))
                 }
                 applyAutoplay()
-                loadUrl(withResume(pageUrl, resumeAt))
+
+                // Cek apakah ada link YouTube yang baru di-Share dari HP
+                val ytPrefs = context.getSharedPreferences("yt_auto_share", android.content.Context.MODE_PRIVATE)
+                val pendingYtUrl = ytPrefs.getString("pending_yt_url", null)
+                if (!pendingYtUrl.isNullOrBlank()) {
+                    loadUrl(pendingYtUrl)
+                    ytPrefs.edit().remove("pending_yt_url").apply()
+                } else {
+                    loadUrl("file:///android_asset/menu.html")
+                }
             }
             webView = wv
             root = frame
-
-            // Wadah split-screen horizontal: 65% YouTube (kiri), 35% Live Maps (kanan)
-            val split = android.widget.LinearLayout(context).apply {
-                orientation = android.widget.LinearLayout.HORIZONTAL
-                weightSum = 100f
-                setBackgroundColor(android.graphics.Color.BLACK)
-            }
-            splitContainer = split
-
-            // Panel Kiri: YouTube WebView (65%)
-            split.addView(
-                wv,
-                android.widget.LinearLayout.LayoutParams(
-                    0,
-                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                    65f
-                )
-            )
-val ytPrefs = context.getSharedPreferences("yt_auto_share", android.content.Context.MODE_PRIVATE)
-val pendingYtUrl = ytPrefs.getString("pending_yt_url", null)
-if (!pendingYtUrl.isNullOrBlank()) {
-    wv.loadUrl(pendingYtUrl)
-    ytPrefs.edit().remove("pending_yt_url").apply()
-}
-
-            // Garis pemisah tipis di antara YouTube & Maps (opsional, 2px)
-            val divider = View(context).apply {
-                setBackgroundColor(0xFF2A2A2A.toInt())
-            }
-            split.addView(
-                divider,
-                android.widget.LinearLayout.LayoutParams(
-                    2,
-                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT
-                )
-            )
-
-            // Panel Kanan: Live Google Maps WebView (35%)
-            val mv = WebView(context).apply {
-                settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true
-                settings.setGeolocationEnabled(true)
-                settings.userAgentString = settings.userAgentString.replace("; wv", "")
-                webViewClient = object : android.webkit.WebViewClient() {
-    override fun shouldOverrideUrlLoading(
-        view: WebView,
-        request: WebResourceRequest
-    ): Boolean {
-        val url = request.url.toString()
-        // Blokir redirect intent:// ke aplikasi Google Maps asli
-        if (url.startsWith("intent://") || url.startsWith("geo:") || url.startsWith("google.navigation:")) {
-            return true
-        }
-        return false
-    }
-}
-                webChromeClient = object : WebChromeClient() {
-                    override fun onGeolocationPermissionsShowPrompt(
-                        origin: String,
-                        callback: android.webkit.GeolocationPermissions.Callback
-                    ) {
-                        callback.invoke(origin, true, false)
-                    }
-                }
-                val prefs = context.getSharedPreferences("yt_auto_share", android.content.Context.MODE_PRIVATE)
-val pendingMapsUrl = prefs.getString("pending_maps_url", null)
-if (!pendingMapsUrl.isNullOrBlank()) {
-    loadUrl(pendingMapsUrl)
-    prefs.edit().remove("pending_maps_url").apply()
-} else {
-    loadUrl("https://www.google.com/maps/@-6.0023,106.0111,13z")
-}
-
-            }
-            mapsWebView = mv
-            split.addView(
-                mv,
-                android.widget.LinearLayout.LayoutParams(
-                    0,
-                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                    35f
-                )
-            )
-
-            frame.addView(split)
-
-            // Gesture feedback: over the page, under the offline screen and the audio cover.
+            frame.addView(wv, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            ))
             frame.addView(SkipBubble(context, ui).also { skip = it }.view)
             frame.addView(DragPanel(context).also { drag = it }.view)
             frame.addView(GestureHint(context, ui).also { hint = it }.view)
             frame.addView(offline)
             offlineScreen = offline
             frame.addView(AudioCover(context).also { cover = it }.view)
-            frame.addView(NavCard(context).also { nav = it }.view) // over the audio cover too: driving is when it matters
-            frame.addView(EndPanel(context).also { end = it }.view) // over the audio cover too: same dead end under it
+            frame.addView(NavCard(context).also { nav = it }.view)
+            frame.addView(EndPanel(context).also { end = it }.view)
             onNavChanged = navChanged
             prefs(carContext).registerOnSharedPreferenceChangeListener(navPref)
             showNav()
@@ -859,9 +771,6 @@ if (!pendingMapsUrl.isNullOrBlank()) {
         client?.release()
         client = null
         webView?.destroy()
-        mapsWebView?.destroy()
-        mapsWebView = null
-        splitContainer = null
         presentation?.dismiss()
         display?.release()
         webView = null
@@ -1093,7 +1002,7 @@ if (!pendingMapsUrl.isNullOrBlank()) {
     private fun showDrag() {
         val (w, h) = displaySize ?: return
         val (l, _, r) = pageBounds(w, h)
-        dragTargetMs = dragTargetMs(dragStartMs, dragFingerX, ((r - l) * 0.65f), durationMs)
+        dragTargetMs = dragTargetMs(dragStartMs, dragFingerX, (r - l).toFloat(), durationMs)
         drag?.show(dragTargetMs, durationMs, dragStartMs)
     }
 
@@ -1115,7 +1024,6 @@ if (!pendingMapsUrl.isNullOrBlank()) {
         if (!tapActs(hidden, expanded, onWatch, now - tapSpentAt)) { tapSpentAt = now; return }
         val (w, h) = displaySize ?: return tap(x, y)
         val (l, _, r) = pageBounds(w, h)
-        if (x >= l + (r - l) * 0.65f) return tap(x, y) // Tap di area Maps (kanan)
         if (!onWatch) return tap(x, y)
         geometry { g ->
             val ms = barTapMs(x, y, g.bar, g.durationMs)
