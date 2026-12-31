@@ -93,7 +93,7 @@ class YoutubeScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
     private val offlineHtml by lazy { carContext.assets.open("offline_player.html").bufferedReader().use { it.readText() } }
     private val goHome = Runnable {
         stopEnd()
-        pageUrl = choice(carContext, HOME_PAGE)
+        pageUrl = "file:///android_asset/menu.html"
         webView?.loadUrl(pageUrl)
     }
     // Whether this car screen already showed the gesture hint (see takeGestureHint), and the panel that shows it.
@@ -584,7 +584,7 @@ class YoutubeScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
                 // The configured start page, the same place the end-of-video countdown goes (spec critique-fixes).
                 .add(Action.Builder().setIcon(icon(R.drawable.ic_home)).setOnClickListener {
                     stopEnd()
-                    pageUrl = choice(carContext, HOME_PAGE)
+                    pageUrl = "file:///android_asset/menu.html"
                     webView?.loadUrl(pageUrl)
                 }.build())
                 .apply {
