@@ -146,7 +146,7 @@
             android:label="YT Auto Motion">
             <intent-filter>
                 <action android:name="androidx.car.app.CarAppService" />
-                <category android:name="androidx.car.app.category.NAVIGATION" />
+                <category android:name="androidx.car.app.category.WEATHER" />
             </intent-filter>
         </service>
     </application>
