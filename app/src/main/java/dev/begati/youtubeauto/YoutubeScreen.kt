@@ -30,6 +30,10 @@ import androidx.car.app.SurfaceContainer
 import androidx.car.app.model.Action
 import androidx.car.app.model.ActionStrip
 import androidx.car.app.model.CarIcon
+import androidx.car.app.model.Pane
+import androidx.car.app.model.PaneTemplate
+import androidx.car.app.model.Row
+import androidx.car.app.navigation.model.MapWithContentTemplate
 import androidx.car.app.navigation.model.NavigationTemplate
 import androidx.core.graphics.drawable.IconCompat
 import androidx.lifecycle.DefaultLifecycleObserver
@@ -559,6 +563,18 @@ class YoutubeScreen(ctx: CarContext, private val motion: Boolean = false) : Scre
     }
 
     override fun onGetTemplate(): androidx.car.app.model.Template {
+        if (motion) {
+            // Motion is a secondary map/content surface, not a second full-screen navigation app.
+            val pane = Pane.Builder()
+                .addRow(Row.Builder().setTitle("YT Auto Motion").addText("Konten YT Auto di panel Android Auto").build())
+                .build()
+            return MapWithContentTemplate.Builder()
+                .setContentTemplate(PaneTemplate.Builder(pane)
+                    .setTitle("YT Auto Motion")
+                    .setHeaderAction(Action.APP_ICON)
+                    .build())
+                .build()
+        }
         stripsShown()
         val pinned = stripsPinned(onWatch, playing, carContext.carAppApiLevel)
         if (pinned != pin) { pin = pinned; fitToArea() }
