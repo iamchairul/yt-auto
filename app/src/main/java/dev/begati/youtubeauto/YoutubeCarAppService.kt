@@ -19,8 +19,7 @@ class YoutubeCarAppService : CarAppService() {
 
     override fun onCreate() {
         super.onCreate()
-        if (!watchingConnection) CarConnection(applicationContext).type.observeForever { onCarConnection(it, flag(applicationContext, "resumeOnReconnect")) }
-        watchingConnection = true
+        watchCarConnection(applicationContext)
     }
 
     // Android Auto opening a car session: the same notification as the media card's (spec install-check, INST-07).
@@ -54,6 +53,28 @@ internal fun onCarConnection(type: Int, resume: Boolean = false) {
 
 // One connection observer per process: the car service is created again on every connection.
 private var watchingConnection = false
+
+internal fun watchCarConnection(context: Context) {
+    if (watchingConnection) return
+    CarConnection(context).type.observeForever { onCarConnection(it, flag(context, "resumeOnReconnect")) }
+    watchingConnection = true
+}
+
+/** Secondary Android Auto entry intended for a host side panel beside its active map. */
+class YoutubeMotionCarAppService : CarAppService() {
+    override fun createHostValidator() = HostValidator.ALLOW_ALL_HOSTS_VALIDATOR
+
+    override fun onCreate() {
+        super.onCreate()
+        watchCarConnection(applicationContext)
+    }
+
+    override fun onCreateSession() = object : Session() {
+        init { if (notifyOnSession(applicationContext.installWarningNow())) applicationContext.notifyWrongInstall() }
+
+        override fun onCreateScreen(intent: Intent): Screen = YoutubeScreen(carContext, motion = true)
+    }
+}
 
 // Video picked from the car's media list while the navigation screen was closed; it opens it on start.
 internal var pendingUrl: String? = null
